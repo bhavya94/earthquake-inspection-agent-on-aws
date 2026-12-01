@@ -45,3 +45,36 @@ uv sync
 uv run pytest
 uv run quake-desk --help
 ```
+
+The tests need no AWS account. Only the commands that call a model do.
+
+## One call to a model
+
+Amazon Bedrock is an AWS service that runs large language models for you. You send text to a model through an
+API, and the model sends text back. You pay for each token. A token is a piece of a word. The tokens that you
+send are input tokens, and the tokens in the reply are output tokens. Output tokens cost more.
+
+`quake-desk ask` sends one prompt through Bedrock's `converse` API. It prints the reply, the two token counts and
+the cost. It needs an AWS account with access to Amazon Bedrock. Set `AWS_PROFILE` to your AWS profile, with the
+Region `us-east-2` (US East, Ohio) in the profile or in `AWS_REGION`.
+
+```console
+$ AWS_PROFILE=your-profile uv run quake-desk ask "What does the magnitude of an earthquake measure? Answer in one sentence."
+    158ms  quake_desk.model  converse: one user message to us.amazon.nova-2-lite-v1:0, at most 200 tokens back
+   1693ms  quake_desk.model  converse: stop reason end_turn after 1253 ms; 60 tokens in, 25 tokens out
+
+The magnitude of an earthquake measures the amount of energy released during the seismic event, indicating its size and intensity.
+
+input tokens:  60 × $0.33 per million = $0.00001980
+output tokens: 25 × $2.75 per million = $0.00006875
+cost:          $0.00001980 + $0.00006875 = $0.00008855
+```
+
+- The cost of each part is its tokens × its price per million tokens. The cost of the call is the sum of the two
+  parts. This call cost less than a hundredth of a cent.
+- The model is Amazon Nova 2 Lite. Its ID starts with `us.`, so Bedrock may run the call in any US Region. You
+  still pay the price of the Region that you call from.
+- The prices are in one table in `src/quake_desk/model.py`, with their source and the date we read them. The
+  table holds the prices for calls from `us-east-2`.
+- The setting `QUAKE_DESK_MODEL_ID` picks another model. Add its prices to the table first. Without them, the
+  command stops before it calls the model.
