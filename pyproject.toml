@@ -1,0 +1,21 @@
+[project]
+name = "earthquake-inspection-agent-on-aws"
+version = "0.1.0"
+description = "An agent for an earthquake inspection desk on AWS, built up one concept per pull request."
+readme = "README.md"
+authors = [{ name = "Bhavya Sharma" }]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+quake-desk = "quake_desk.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "quake_desk"  # the package's name differs from the repo's name
+
+[dependency-groups]
+dev = ["pytest>=9.1.1"]

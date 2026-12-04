@@ -1,0 +1,16 @@
+name: tests
+
+# Runs on every pull request. The tests need no AWS access, so the workflow has no secrets.
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync
+      - run: uv run pytest
