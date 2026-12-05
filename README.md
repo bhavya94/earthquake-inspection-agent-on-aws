@@ -78,3 +78,46 @@ cost:          $0.00001980 + $0.00006875 = $0.00008855
   table holds the prices for calls from `us-east-2`.
 - The setting `QUAKE_DESK_MODEL_ID` picks another model. Add its prices to the table first. Without them, the
   command stops before it calls the model.
+
+## Real earthquakes and the first tool
+
+`data/quakes.csv` is a snapshot of real earthquakes: the 489 earthquakes of magnitude 4.5 or more from
+2026-11-01 to 2026-12-01 (UTC). Each row is one earthquake, with the columns
+`id, time_utc, magnitude, place, latitude, longitude, depth_km`.
+
+The source is the USGS feed
+[Magnitude 4.5+ Earthquakes, Past Month](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson).
+We took the snapshot from the feed that USGS generated on 2026-12-01 at 02:31 UTC. The USGS
+[copyrights and credits page](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)
+says: "USGS-authored or produced data and information are considered to be in the U.S. Public Domain."
+Credit: U.S. Geological Survey.
+
+The repo keeps this one snapshot, so the counts here and in the tests stay the same. To take a new one, run
+`uv run python scripts/fetch_snapshot.py`.
+
+A tool is a normal function that the model may ask the code to run. The model never reads the file. It can only
+ask for a call, such as `find_quakes(6.0, 5)`. Then the code runs the function and sends the result back to the
+model. Here no model takes part yet. `find_quakes` is a plain loop over the rows: it keeps the earthquakes of
+the magnitude or more, and it puts the largest first.
+
+```console
+$ uv run quake-desk quakes --min-magnitude 6 --limit 5
+    143ms  quake_desk.quakes  find_quakes: 14 earthquakes of magnitude 6.0 or more in the snapshot
+    143ms  quake_desk.quakes  find_quakes: returning the 5 largest
+
+us6000uee5  M7.4  2026-11-30T03:07:41Z  295 km ESE of Attu Station, Alaska
+us6000uei4  M6.8  2026-11-30T13:36:01Z  4 km ESE of Nueva Palestina, Mexico
+us6000ucij  M6.8  2026-11-21T09:42:09Z  105 km NE of Lospalos, Timor Leste
+us6000ue3p  M6.7  2026-11-28T13:15:07Z  62 km NNW of Yelizovo, Russia
+us6000ucfm  M6.7  2026-11-21T00:09:21Z  7 km ENE of Carhuamayo, Peru
+```
+
+The snapshot has 14 earthquakes of magnitude 6 or more. You can count them a second way, without Python:
+
+```console
+$ awk -F, 'NR > 1 && $3 >= 6' data/quakes.csv | wc -l
+      14
+```
+
+`-F,` splits each line at the commas, and `NR > 1` skips the header. A place can hold a comma, but it comes after
+the magnitude. So the third field is always the magnitude.
