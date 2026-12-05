@@ -45,3 +45,79 @@ uv sync
 uv run pytest
 uv run quake-desk --help
 ```
+
+The tests need no AWS account. Only the commands that call a model do.
+
+## One call to a model
+
+Amazon Bedrock is an AWS service that runs large language models for you. You send text to a model through an
+API, and the model sends text back. You pay for each token. A token is a piece of a word. The tokens that you
+send are input tokens, and the tokens in the reply are output tokens. Output tokens cost more.
+
+`quake-desk ask` sends one prompt through Bedrock's `converse` API. It prints the reply, the two token counts and
+the cost. It needs an AWS account with access to Amazon Bedrock. Set `AWS_PROFILE` to your AWS profile, with the
+Region `us-east-2` (US East, Ohio) in the profile or in `AWS_REGION`.
+
+```console
+$ AWS_PROFILE=your-profile uv run quake-desk ask "What does the magnitude of an earthquake measure? Answer in one sentence."
+    158ms  quake_desk.model  converse: one user message to us.amazon.nova-2-lite-v1:0, at most 200 tokens back
+   1693ms  quake_desk.model  converse: stop reason end_turn after 1253 ms; 60 tokens in, 25 tokens out
+
+The magnitude of an earthquake measures the amount of energy released during the seismic event, indicating its size and intensity.
+
+input tokens:  60 × $0.33 per million = $0.00001980
+output tokens: 25 × $2.75 per million = $0.00006875
+cost:          $0.00001980 + $0.00006875 = $0.00008855
+```
+
+- The cost of each part is its tokens × its price per million tokens. The cost of the call is the sum of the two
+  parts. This call cost less than a hundredth of a cent.
+- The model is Amazon Nova 2 Lite. Its ID starts with `us.`, so Bedrock may run the call in any US Region. You
+  still pay the price of the Region that you call from.
+- The prices are in one table in `src/quake_desk/model.py`, with their source and the date we read them. The
+  table holds the prices for calls from `us-east-2`.
+- The setting `QUAKE_DESK_MODEL_ID` picks another model. Add its prices to the table first. Without them, the
+  command stops before it calls the model.
+
+## Real earthquakes and the first tool
+
+`data/quakes.csv` is a snapshot of real earthquakes: the 489 earthquakes of magnitude 4.5 or more from
+2026-11-01 to 2026-12-01 (UTC). Each row is one earthquake, with the columns
+`id, time_utc, magnitude, place, latitude, longitude, depth_km`.
+
+The source is the USGS feed
+[Magnitude 4.5+ Earthquakes, Past Month](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson).
+We took the snapshot from the feed that USGS generated on 2026-12-01 at 02:31 UTC. The USGS
+[copyrights and credits page](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)
+says: "USGS-authored or produced data and information are considered to be in the U.S. Public Domain."
+Credit: U.S. Geological Survey.
+
+The repo keeps this one snapshot, so the counts here and in the tests stay the same. To take a new one, run
+`uv run python scripts/fetch_snapshot.py`.
+
+A tool is a normal function that the model may ask the code to run. The model never reads the file. It can only
+ask for a call, such as `find_quakes(6.0, 5)`. Then the code runs the function and sends the result back to the
+model. Here no model takes part yet. `find_quakes` is a plain loop over the rows: it keeps the earthquakes of
+the magnitude or more, and it puts the largest first.
+
+```console
+$ uv run quake-desk quakes --min-magnitude 6 --limit 5
+    143ms  quake_desk.quakes  find_quakes: 14 earthquakes of magnitude 6.0 or more in the snapshot
+    143ms  quake_desk.quakes  find_quakes: returning the 5 largest
+
+us6000uee5  M7.4  2026-11-30T03:07:41Z  295 km ESE of Attu Station, Alaska
+us6000uei4  M6.8  2026-11-30T13:36:01Z  4 km ESE of Nueva Palestina, Mexico
+us6000ucij  M6.8  2026-11-21T09:42:09Z  105 km NE of Lospalos, Timor Leste
+us6000ue3p  M6.7  2026-11-28T13:15:07Z  62 km NNW of Yelizovo, Russia
+us6000ucfm  M6.7  2026-11-21T00:09:21Z  7 km ENE of Carhuamayo, Peru
+```
+
+The snapshot has 14 earthquakes of magnitude 6 or more. You can count them a second way, without Python:
+
+```console
+$ awk -F, 'NR > 1 && $3 >= 6' data/quakes.csv | wc -l
+      14
+```
+
+`-F,` splits each line at the commas, and `NR > 1` skips the header. A place can hold a comma, but it comes after
+the magnitude. So the third field is always the magnitude.
